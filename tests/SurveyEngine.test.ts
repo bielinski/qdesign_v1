@@ -381,18 +381,108 @@ describe('SurveyEngine', () => {
   });
 
   describe('statement_scale export', () => {
-    it('generates a non-empty Uint8Array', async () => {
+    async function extractDocxXml(buf: Uint8Array): Promise<string> {
+      const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      let eocd = buf.length - 22;
+      while (eocd >= 0 && view.getUint32(eocd, true) !== 0x06054b50) eocd--;
+      const cdCount = view.getUint16(eocd + 10, true);
+      let pos = view.getUint32(eocd + 16, true);
+      const decoder = new TextDecoder();
+
+      for (let i = 0; i < cdCount; i++) {
+        const method = view.getUint16(pos + 10, true);
+        const compSize = view.getUint32(pos + 20, true);
+        const nameLen = view.getUint16(pos + 28, true);
+        const extraLen = view.getUint16(pos + 30, true);
+        const commentLen = view.getUint16(pos + 32, true);
+        const localOffset = view.getUint32(pos + 42, true);
+        const name = decoder.decode(buf.subarray(pos + 46, pos + 46 + nameLen));
+
+        if (name === 'word/document.xml') {
+          const localNameLen = view.getUint16(localOffset + 26, true);
+          const localExtraLen = view.getUint16(localOffset + 28, true);
+          const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+          const raw = buf.subarray(dataStart, dataStart + compSize);
+          if (method === 0) return decoder.decode(raw);
+          const ds = new DecompressionStream('deflate-raw');
+          const writer = ds.writable.getWriter();
+          void writer.write(new Uint8Array(raw));
+          void writer.close();
+          return await new Response(ds.readable).text();
+        }
+        pos += 46 + nameLen + extraLen + commentLen;
+      }
+      throw new Error('word/document.xml not found');
+    }
+
+    it('generates two header rows (labels + codes) in numeric mode', async () => {
       const engine = new SurveyEngine([
         makeQuestion({
           text: 'Rate statements',
           type: 'statement_scale',
-          statements: ['S1', 'S2'],
-          scaleConfig: { polarity: ScalePolarity.Bipolar, leftLabel: 'L', rightLabel: 'R', points: 5 },
+          statements: ['Stwierdzenie 1', 'Stwierdzenie 2'],
+          scaleConfig: {
+            polarity: ScalePolarity.Bipolar,
+            leftLabel: 'Zdecydowanie nie',
+            rightLabel: 'Zdecydowanie tak',
+            points: 5,
+            minValue: 1,
+          },
+          nonSubstantiveOption: 'Trudno powiedzieć',
         }),
       ]);
       const buffer = await engine.exportToDocx();
       expect(buffer).toBeInstanceOf(Uint8Array);
       expect(buffer.length).toBeGreaterThan(0);
+
+      const xml = await extractDocxXml(buffer);
+      const tblMatch = xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/);
+      expect(tblMatch).not.toBeNull();
+
+      const rows = tblMatch![0].match(/<w:tr[\s>][\s\S]*?<\/w:tr>/g) ?? [];
+      // 2 header rows (labels + numeric values) + 2 statement rows = 4 rows
+      expect(rows).toHaveLength(4);
+      expect(rows[0]).toContain('Zdecydowanie nie');
+      expect(rows[0]).toContain('Zdecydowanie tak');
+      expect(rows[0]).toContain('Trudno powiedzieć');
+      expect(rows[0]).not.toContain('>1<');
+      expect(rows[1]).toContain('>1<');
+      expect(rows[1]).toContain('>5<');
+      expect(rows[2]).toContain('Stwierdzenie 1');
+      expect(rows[2]).toContain('>9<');
+      expect(rows[3]).toContain('Stwierdzenie 2');
+    });
+
+    it('generates a single header row in semantic mode', async () => {
+      const engine = new SurveyEngine([
+        makeQuestion({
+          text: 'Rate statements semantic',
+          type: 'statement_scale',
+          statements: ['S1', 'S2'],
+          scaleConfig: {
+            polarity: ScalePolarity.Bipolar,
+            leftLabel: '',
+            rightLabel: '',
+            points: 3,
+            pointLabels: [
+              { index: 1, label: 'Nie' },
+              { index: 2, label: 'Średnio' },
+              { index: 3, label: 'Tak' },
+            ],
+          },
+        }),
+      ]);
+      const buffer = await engine.exportToDocx();
+      const xml = await extractDocxXml(buffer);
+      const tblMatch = xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/);
+      expect(tblMatch).not.toBeNull();
+
+      const rows = tblMatch![0].match(/<w:tr[\s>][\s\S]*?<\/w:tr>/g) ?? [];
+      // 1 header row + 2 statement rows = 3 rows
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toContain('Nie');
+      expect(rows[0]).toContain('Średnio');
+      expect(rows[0]).toContain('Tak');
     });
   });
 

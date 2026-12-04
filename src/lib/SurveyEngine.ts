@@ -267,57 +267,55 @@ function statementScaleToTable(q: Question): Table {
   if (!q.scaleConfig || !q.statements || q.statements.length === 0) return new Table({ rows: [] });
 
   const n = q.scaleConfig.points;
-  const isSemantic = q.scaleConfig.pointLabels && q.scaleConfig.pointLabels.length > 0;
-  const hasNso = !!q.nonSubstantiveOption;
+  const minVal = q.scaleConfig.minValue ?? 0;
+  const isSemantic = Boolean(q.scaleConfig.pointLabels && q.scaleConfig.pointLabels.length > 0);
+  const hasNso = Boolean(q.nonSubstantiveOption);
 
-  function headerAlignment(i: number): (typeof AlignmentType)[keyof typeof AlignmentType] {
-    if (i === 0) return AlignmentType.RIGHT;
-    if (i === n - 1) return AlignmentType.LEFT;
-    return AlignmentType.CENTER;
-  }
+  const rows: TableRow[] = [];
 
-  const headerCells: TableCell[] = [tableCell('', { verticalAlign: 'bottom' })];
-  for (let i = 0; i < n; i++) {
-    const align = headerAlignment(i);
-    if (isSemantic) {
-      const label = q.scaleConfig!.pointLabels!.find(pl => pl.index === i + 1)?.label ?? '';
+  if (isSemantic) {
+    const headerCells: TableCell[] = [tableCell('', { verticalAlign: 'bottom' })];
+    for (let i = 0; i < n; i++) {
+      const align = i === 0 ? AlignmentType.RIGHT : i === n - 1 ? AlignmentType.LEFT : AlignmentType.CENTER;
+      const label = q.scaleConfig.pointLabels!.find(pl => pl.index === i + 1)?.label ?? '';
       headerCells.push(tableCell(label, { verticalAlign: 'bottom', alignment: align }));
-    } else {
-      const val = String(i + (q.scaleConfig!.minValue ?? 0));
-      if (i === 0 && q.scaleConfig!.leftLabel) {
-        headerCells.push(new TableCell({
-          margins: { top: 0, bottom: 0, left: 40, right: 40 },
-          verticalAlign: 'bottom',
-          children: [
-            cellParagraph(q.scaleConfig!.leftLabel, { italics: true, alignment: AlignmentType.RIGHT }),
-            cellParagraph(val, { alignment: AlignmentType.RIGHT }),
-          ],
-        }));
-      } else if (i === n - 1 && q.scaleConfig!.rightLabel) {
-        headerCells.push(new TableCell({
-          margins: { top: 0, bottom: 0, left: 40, right: 40 },
-          verticalAlign: 'bottom',
-          children: [
-            cellParagraph(q.scaleConfig!.rightLabel, { italics: true, alignment: AlignmentType.LEFT }),
-            cellParagraph(val, { alignment: AlignmentType.LEFT }),
-          ],
-        }));
-      } else {
-        headerCells.push(tableCell(val, { verticalAlign: 'bottom', alignment: align }));
-      }
     }
+    if (hasNso) {
+      headerCells.push(tableCell(q.nonSubstantiveOption!, { verticalAlign: 'bottom', alignment: AlignmentType.CENTER, italics: true }));
+    }
+    rows.push(new TableRow({ children: headerCells }));
+  } else {
+    const labelCells: TableCell[] = [tableCell('', { verticalAlign: 'bottom' })];
+    const valueCells: TableCell[] = [tableCell('')];
+
+    for (let i = 0; i < n; i++) {
+      if (i === 0) {
+        labelCells.push(tableCell(q.scaleConfig.leftLabel, { verticalAlign: 'bottom', italics: true }));
+      } else if (i === n - 1) {
+        labelCells.push(tableCell(q.scaleConfig.rightLabel, { verticalAlign: 'bottom', italics: true }));
+      } else {
+        labelCells.push(tableCell(''));
+      }
+      valueCells.push(tableCell(String(minVal + i), { alignment: AlignmentType.CENTER }));
+    }
+
+    if (hasNso) {
+      labelCells.push(tableCell(q.nonSubstantiveOption!, { verticalAlign: 'bottom', alignment: AlignmentType.CENTER, italics: true }));
+      valueCells.push(tableCell(''));
+    }
+
+    rows.push(
+      new TableRow({ children: labelCells }),
+      new TableRow({ children: valueCells }),
+    );
   }
-  if (hasNso) {
-    headerCells.push(tableCell(q.nonSubstantiveOption!, { verticalAlign: 'bottom', alignment: AlignmentType.CENTER, italics: true }));
-  }
-  const rows: TableRow[] = [new TableRow({ children: headerCells })];
 
   for (const st of q.statements) {
     const cells: TableCell[] = [
       tableCell(st || '(puste)', { italics: true }),
     ];
     for (let i = 0; i < n; i++) {
-      const code = String(isSemantic ? i + 1 : i + (q.scaleConfig!.minValue ?? 0));
+      const code = String(isSemantic ? i + 1 : minVal + i);
       cells.push(tableCell(code, { alignment: AlignmentType.CENTER, color: '999999' }));
     }
     if (hasNso) {

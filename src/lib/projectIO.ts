@@ -4,7 +4,7 @@ function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-export async function saveProjectFile(data: SerializedProject, filePath?: string): Promise<string | null> {
+export async function saveProjectFile(data: SerializedProject, filePath?: string, suggestedName?: string): Promise<string | null> {
   if (isTauri()) {
     if (filePath) {
       const { writeTextFile } = await import('@tauri-apps/plugin-fs');
@@ -13,9 +13,13 @@ export async function saveProjectFile(data: SerializedProject, filePath?: string
     }
     const { save } = await import('@tauri-apps/plugin-dialog');
     const { writeTextFile } = await import('@tauri-apps/plugin-fs');
-    const chosenPath = await save({
+    const dialogOptions: { filters: { name: string; extensions: string[] }[]; defaultPath?: string } = {
       filters: [{ name: 'QDesign2', extensions: ['qdesign'] }],
-    });
+    };
+    if (suggestedName) {
+      dialogOptions.defaultPath = `${suggestedName}.qdesign`;
+    }
+    const chosenPath = await save(dialogOptions);
     if (!chosenPath) return null;
     await writeTextFile(chosenPath, JSON.stringify(data, null, 2));
     return chosenPath;
@@ -24,16 +28,42 @@ export async function saveProjectFile(data: SerializedProject, filePath?: string
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
+  const defaultName = suggestedName ? `${suggestedName}.qdesign` : 'projekt.qdesign';
   if (filePath) {
     const parts = filePath.replace(/\\/g, '/').split('/');
-    a.download = parts[parts.length - 1] || 'projekt.qdesign';
+    a.download = parts[parts.length - 1] || defaultName;
   } else {
-    a.download = 'projekt.qdesign';
+    a.download = defaultName;
   }
   a.href = url;
   a.click();
   URL.revokeObjectURL(url);
-  return filePath ?? 'projekt.qdesign';
+  return filePath ?? defaultName;
+}
+
+export async function saveDocxFile(buffer: Uint8Array, suggestedName?: string): Promise<void> {
+  const basename = suggestedName || 'questionnaire';
+  if (isTauri()) {
+    const { save } = await import('@tauri-apps/plugin-dialog');
+    const { writeFile } = await import('@tauri-apps/plugin-fs');
+    const filePath = await save({
+      filters: [{ name: 'Dokument DOCX', extensions: ['docx'] }],
+      defaultPath: `${basename}.docx`,
+    });
+    if (!filePath) return;
+    await writeFile(filePath, buffer);
+    return;
+  }
+
+  const blob = new Blob([buffer as BlobPart], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${basename}.docx`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export async function openProjectFile(): Promise<{ data: SerializedProject; filePath: string | null } | null> {

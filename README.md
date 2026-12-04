@@ -18,11 +18,11 @@ Desktopowa aplikacja do projektowania kwestionariuszy ankietowych.
 - **Bloki**: grupowanie pytań z opcjonalną nazwą i opisem
 - **Routing domyślny `next`**: bezwarunkowe przejście do wskazanego pytania
 - **Routing warunkowy `optionRouting`** (`Record<number, string>`): dla każdej opcji wyboru lub punktu skali można wskazać pytanie docelowe; `next` służy jako fallback
-- **Serializacja**: zapis/odczyt do plików `.qdesign` (JSON)
+- **Serializacja**: zapis/odczyt do plików `.qdesign` (JSON) oraz eksport/import fragmentów (`.qdesign-question`, `.qdesign-block`)
 
 ### Silnik ankietowy (`src/lib/SurveyEngine.ts`)
 
-Klasa `SurveyEngine` z metodami: `add`, `insertAfter`, `delete`, `update`, `move`, `reorderBlock`, `renumber`, `validate`, `serialize`, `loadFromData`, `exportToDocx`.
+Klasa `SurveyEngine` z metodami: `add`, `insertAfter`, `delete`, `deleteBlock`, `update`, `move`, `reorderBlock`, `renumber`, `validate`, `serialize`, `loadFromData`, `exportSelection`, `exportBlock`, `importFragment`, `exportToDocx`.
 
 - Automatyczne nadawanie ID w formacie `{prefix}.{nr}` (np. A.1, A.2, B.1)
 - Zmiana kolejności pytań (przenoszenie między blokami) i bloków (`reorderBlock`)
@@ -39,9 +39,8 @@ Klasa `SurveyEngine` z metodami: `add`, `insertAfter`, `delete`, `update`, `move
 
 ### Obsługa plików (`src/lib/projectIO.ts`)
 
-- Zapis/odczyt przez natywne okno dialogowe (Tauri), rozszerzenie `.qdesign`
-- Aplikacja zapamiętuje ścieżkę ostatniego pliku — „Zapisz projekt" nadpisuje ten sam plik bez pytania; „Zapisz jako" zawsze otwiera okno wyboru
-- Ścieżka przechowywana w `localStorage`
+- Zapis/odczyt przez natywne okno dialogowe (Tauri), rozszerzenie `.qdesign` (oraz `.qdesign-question` / `.qdesign-block` dla eksportu i importu pytań/bloków)
+- Aplikacja zapamiętuje ścieżkę otwartego lub zapisanego pliku w bieżącej sesji — „Zapisz projekt" nadpisuje ten sam plik bez pytania; dla nowego projektu oraz „Zapisz jako" otwiera okno wyboru z domyślną nazwą opartą na tytule badania
 - Fallback przez `blob`/`input` w przeglądarce
 
 ### Eksport DOCX
@@ -55,7 +54,7 @@ Generuje dokument `.docx` z layoutem tożsami z podglądem na żywo (czcionka Ar
 - Semantic scale: tabela analogiczna do choice (etykieta punktu, kod, routing)
 - Numeric scale: tabela z dwoma wierszami — pierwszy: etykiety krańców, drugi: wartości liczbowe `minValue … minValue+points-1`; routing jako notka pod tabelą
 - Graphic scale: tabela analogiczna do numerycznej (wartości `1 … points`); routing jako notka pod tabelą
-- Statement scale: tabela macierzowa — w pierwszym wierszu etykiety/wartości punktów skali, w kolejnych wierszach stwierdzenia z symbolami `○`; opcjonalna kolumna non-substantive
+- Statement scale: tabela macierzowa — w trybie semantycznym jeden wiersz nagłówkowy z etykietami punktów, w trybie numerycznym dwa wiersze nagłówkowe (etykiety krańców + wartości liczbowe); w kolejnych wierszach stwierdzenia z kodami liczbowymi oraz opcjonalna kolumna non-substantive (`9` lub `99`)
 
 ## Uruchomienie
 
@@ -68,7 +67,7 @@ npm run build        # build produkcyjny
 
 ## Testy
 
-35 testów dla klasy `SurveyEngine`: numerowanie ID, walidacja punktów/etykiet/referencji/opcji/routingu, move/insertAfter/delete/reorderBlock, eksport DOCX, `statement_scale`, edge case'y.
+40 testów jednostkowych (`SurveyEngine` i `projectIO`): numerowanie ID, walidacja punktów/etykiet/referencji/opcji/routingu, move/insertAfter/delete/reorderBlock, eksport DOCX (w tym struktura XML dla `statement_scale`), zapis plików projektu, edge case'y.
 
 ## Znane ograniczenia
 

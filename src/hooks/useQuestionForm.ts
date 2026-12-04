@@ -74,7 +74,11 @@ export function useQuestionForm(question: Question | null) {
     return JSON.stringify(current) !== JSON.stringify(draft);
   }, [question, draft]);
 
-  return { draft, setDraft, fieldErrors, isValid, hasChanges, updateField, updateScaleConfig };
+  const resetForm = useCallback(() => {
+    setDraft(toFormState(question));
+  }, [question]);
+
+  return { draft, setDraft, resetForm, fieldErrors, isValid, hasChanges, updateField, updateScaleConfig };
 }
 
 function isRoutableType(type: QuestionType): boolean {

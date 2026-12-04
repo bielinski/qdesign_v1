@@ -6,7 +6,7 @@ import { MainContent } from './components/layout/MainContent';
 import { Toolbar } from './components/layout/Toolbar';
 import { QuestionEditor } from './components/editor/QuestionEditor';
 import { LivePreview } from './components/preview/LivePreview';
-import { saveProjectFile, openProjectFile, saveFragmentFile, openFragmentFile } from './lib/projectIO';
+import { saveProjectFile, saveDocxFile, openProjectFile, saveFragmentFile, openFragmentFile } from './lib/projectIO';
 let nextBlockId = 1;
 
 function generateBlockId(): string {
@@ -47,17 +47,15 @@ export default function App() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showLivePreview] = useState(true);
-  const [currentFilePath, setCurrentFilePath] = useState<string | null>(
-    () => localStorage.getItem('qdesign-current-path'),
-  );
+  const [currentFilePath, setCurrentFilePath] = useState<string | null>(null);
 
   useEffect(() => {
-    if (currentFilePath) {
-      localStorage.setItem('qdesign-current-path', currentFilePath);
-    } else {
+    try {
       localStorage.removeItem('qdesign-current-path');
+    } catch {
+      // ignore unavailable storage
     }
-  }, [currentFilePath]);
+  }, []);
 
   const selectedQuestion = useMemo(
     () => questions.find(q => q.id === selectedId) ?? null,
@@ -121,72 +119,53 @@ export default function App() {
   }, [selectedId, form.draft, updateQuestion]);
 
   const handleCancel = useCallback(() => {
-    form.setDraft({
-      text: selectedQuestion?.text ?? '',
-      type: selectedQuestion?.type ?? 'open',
-      required: selectedQuestion?.required ?? false,
-      blockId: selectedQuestion?.blockId ?? 'A',
-      next: selectedQuestion?.next,
-      scaleConfig: selectedQuestion?.scaleConfig
-        ? { ...selectedQuestion.scaleConfig }
-        : undefined,
-      nonSubstantiveOption: selectedQuestion?.nonSubstantiveOption,
-      optionRouting: selectedQuestion?.optionRouting
-        ? { ...selectedQuestion.optionRouting }
-        : undefined,
-    });
-  }, [selectedQuestion, form]);
+    form.resetForm();
+  }, [form]);
 
   const handleExportDocx = useCallback(async () => {
     try {
       const buffer = await exportDocx();
-      if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
-        const { save } = await import('@tauri-apps/plugin-dialog');
-        const { writeFile } = await import('@tauri-apps/plugin-fs');
-        const filePath = await save({
-          filters: [{ name: 'Dokument DOCX', extensions: ['docx'] }],
-          defaultPath: 'questionnaire.docx',
-        });
-        if (!filePath) return;
-        await writeFile(filePath, buffer);
-      } else {
-        const blob = new Blob([buffer as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'questionnaire.docx';
-        a.click();
-        URL.revokeObjectURL(url);
-      }
+      const sanitized = title.trim() ? title.trim().replace(/[/\\?%*:|"<>]/g, '_') : undefined;
+      await saveDocxFile(buffer, sanitized);
     } catch (err) {
       alert('Błąd eksportu: ' + (err instanceof Error ? err.message : String(err)));
     }
-  }, [exportDocx]);
+  }, [exportDocx, title]);
 
   const handleNewProject = useCallback(() => {
-    if (questions.length > 0 && !window.confirm('Utworzyć nowy projekt? Niezapisane dane zostaną utracone.')) return;
-    window.location.reload();
-  }, [questions]);
+    const hasContent = questions.length > 0 || title.trim().length > 0;
+    if (hasContent && !window.confirm('Utworzyć nowy projekt? Niezapisane dane zostaną utracone.')) return;
+    loadProject({ version: 1, questions: [], blocks: {} });
+    nextBlockId = 1;
+    setSelectedId(null);
+    setCurrentFilePath(null);
+  }, [questions.length, title, loadProject]);
 
   const handleSaveProject = useCallback(async () => {
     try {
       const data = saveProject();
-      const path = await saveProjectFile(data, currentFilePath ?? undefined);
-      if (path) setCurrentFilePath(path);
+      if (currentFilePath) {
+        await saveProjectFile(data, currentFilePath);
+      } else {
+        const sanitized = title.trim() ? title.trim().replace(/[/\\?%*:|"<>]/g, '_') : undefined;
+        const path = await saveProjectFile(data, undefined, sanitized);
+        if (path) setCurrentFilePath(path);
+      }
     } catch (err) {
       alert('Błąd zapisu: ' + (err instanceof Error ? err.message : String(err)));
     }
-  }, [saveProject, currentFilePath]);
+  }, [saveProject, currentFilePath, title]);
 
   const handleSaveAsProject = useCallback(async () => {
     try {
       const data = saveProject();
-      const path = await saveProjectFile(data);
+      const sanitized = title.trim() ? title.trim().replace(/[/\\?%*:|"<>]/g, '_') : undefined;
+      const path = await saveProjectFile(data, undefined, sanitized);
       if (path) setCurrentFilePath(path);
     } catch (err) {
       alert('Błąd zapisu: ' + (err instanceof Error ? err.message : String(err)));
     }
-  }, [saveProject]);
+  }, [saveProject, title]);
 
   const handleOpenProject = useCallback(async () => {
     try {

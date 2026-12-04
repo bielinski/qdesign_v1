@@ -180,37 +180,58 @@ export function LivePreview({ questions, blocks, title }: LivePreviewProps) {
                     <div className="mt-2 overflow-x-auto">
                       <table className="w-full text-xs border-collapse">
                         <thead>
-                          <tr>
-                            <th className="text-left text-gray-400 font-normal py-1 pr-2 whitespace-nowrap"></th>
-                            {Array.from({ length: q.scaleConfig.points }, (_, i) => {
-                              const isSemantic = q.scaleConfig!.pointLabels && q.scaleConfig!.pointLabels!.length > 0;
-                              if (isSemantic) {
+                          {q.scaleConfig.pointLabels && q.scaleConfig.pointLabels.length > 0 ? (
+                            <tr>
+                              <th className="text-left text-gray-400 font-normal py-1 pr-2 whitespace-nowrap"></th>
+                              {Array.from({ length: q.scaleConfig.points }, (_, i) => {
                                 const header = q.scaleConfig!.pointLabels!.find(pl => pl.index === i + 1)?.label ?? '';
                                 return (
                                   <th key={i} className="text-center text-gray-400 font-normal py-1 px-1.5 whitespace-nowrap">
                                     {header || '—'}
                                   </th>
                                 );
-                              }
-                              const val = String(i + (q.scaleConfig!.minValue ?? 0));
-                              const label = i === 0
-                                ? q.scaleConfig!.leftLabel
-                                : i === q.scaleConfig!.points - 1
-                                  ? q.scaleConfig!.rightLabel
-                                  : '';
-                              return (
-                                <th key={i} className="text-center text-gray-400 font-normal py-1 px-1.5 whitespace-nowrap">
-                                  {label && <div className="text-[10px] leading-tight">{label}</div>}
-                                  <div className={label ? 'text-[10px] leading-tight mt-0.5' : ''}>{val}</div>
+                              })}
+                              {q.nonSubstantiveOption && (
+                                <th className="text-center text-gray-400 font-normal py-1 px-1.5 whitespace-nowrap italic text-[10px]">
+                                  {q.nonSubstantiveOption}
                                 </th>
-                              );
-                            })}
-                            {q.nonSubstantiveOption && (
-                              <th className="text-center text-gray-400 font-normal py-1 px-1.5 whitespace-nowrap italic text-[10px]">
-                                {q.nonSubstantiveOption}
-                              </th>
-                            )}
-                          </tr>
+                              )}
+                            </tr>
+                          ) : (
+                            <>
+                              <tr>
+                                <th className="text-left text-gray-400 font-normal py-0.5 pr-2 whitespace-nowrap"></th>
+                                {Array.from({ length: q.scaleConfig.points }, (_, i) => {
+                                  const label = i === 0
+                                    ? q.scaleConfig!.leftLabel
+                                    : i === q.scaleConfig!.points - 1
+                                      ? q.scaleConfig!.rightLabel
+                                      : '';
+                                  return (
+                                    <th key={i} className="text-center text-gray-400 font-normal italic text-[10px] leading-tight py-0.5 px-1.5 whitespace-nowrap align-bottom">
+                                      {label}
+                                    </th>
+                                  );
+                                })}
+                                {q.nonSubstantiveOption && (
+                                  <th className="text-center text-gray-400 font-normal italic text-[10px] leading-tight py-0.5 px-1.5 whitespace-nowrap align-bottom">
+                                    {q.nonSubstantiveOption}
+                                  </th>
+                                )}
+                              </tr>
+                              <tr className="border-b border-gray-100">
+                                <th className="text-left text-gray-400 font-normal py-0.5 pr-2 whitespace-nowrap"></th>
+                                {Array.from({ length: q.scaleConfig.points }, (_, i) => (
+                                  <th key={i} className="text-center text-gray-400 font-normal text-[10px] leading-tight py-0.5 px-1.5 whitespace-nowrap">
+                                    {i + (q.scaleConfig!.minValue ?? 0)}
+                                  </th>
+                                ))}
+                                {q.nonSubstantiveOption && (
+                                  <th className="py-0.5 px-1.5"></th>
+                                )}
+                              </tr>
+                            </>
+                          )}
                         </thead>
                         <tbody>
                           {q.statements.map((st, si) => (
